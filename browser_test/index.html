@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Village Survival — Coastal Beginning | Test Build</title>\n<link rel="manifest" href="./manifest.webmanifest"><meta name="theme-color" content="#17383b">
+<style>
+:root{color-scheme:dark;--panel:#102a2be8;--gold:#f2c66d;--cream:#fff4d8}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#162e34;font-family:system-ui,Segoe UI,sans-serif;color:var(--cream)}
+#game{display:block;width:100vw;height:100vh;touch-action:none;background:#9bd0d0}
+.hud{position:fixed;z-index:2;background:var(--panel);border:1px solid #ffffff35;border-radius:14px;padding:10px 13px;backdrop-filter:blur(8px);box-shadow:0 8px 28px #0004}
+#stats{left:12px;top:12px;max-width:min(460px,calc(100vw - 24px));font-size:13px;line-height:1.55}
+#mission{left:12px;top:118px;max-width:min(430px,calc(100vw - 24px));font-size:13px}
+#toast{left:50%;top:18px;transform:translateX(-50%);max-width:80vw;text-align:center;color:#fff;background:#152a2df2;display:none}
+#actions{right:12px;bottom:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:55vw}
+button{border:1px solid #ffffff50;background:#17383bdc;color:white;border-radius:12px;padding:12px 14px;font-weight:700;min-width:58px;touch-action:none}
+button.primary{background:#a45b27;border-color:#f3c779}
+#move{position:fixed;left:12px;bottom:14px;z-index:3;display:grid;grid-template-columns:52px 52px 52px;grid-template-rows:48px 48px;gap:5px}
+#move button{padding:6px;min-width:0;font-size:18px}
+#move .up{grid-column:2}.left{grid-column:1;grid-row:2}.down{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}
+#intro{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:linear-gradient(#061a24a8,#061a24d9),radial-gradient(ellipse at 50% 30%,#4f9c8c,#152d38);padding:20px}
+.card{max-width:520px;background:#102b2beF;border:1px solid #ffffff35;border-radius:22px;padding:26px;box-shadow:0 20px 60px #0008}
+h1{margin:0 0 8px;color:#f5d28b;font-size:clamp(26px,6vw,42px)}p{line-height:1.5;color:#e5e0cb}.muted{opacity:.78;font-size:12px}
+#inventory{margin-top:5px;color:#f7d99c}
+@media(min-width:850px){#move{left:22px;bottom:22px}#actions{right:22px;bottom:22px}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="stats" class="hud"><b>🌴 VILLAGE SURVIVAL</b><div id="statline"></div><div id="inventory"></div></div>
+<div id="mission" class="hud">MISSION 1/6 · Gather materials to build your first shelter.</div>
+<div id="toast" class="hud"></div>
+<div id="move">
+<button class="up" data-move="up">▲</button><button class="left" data-move="left">◀</button><button class="down" data-move="down">▼</button><button class="right" data-move="right">▶</button>
+</div>
+<div id="actions" class="hud">
+<button id="act" class="primary">ACTION</button><button id="build">BUILD</button><button id="save">SAVE</button><button id="reset">RESET</button>
+</div>
+<div id="intro"><div class="card">
+<h1>Village Survival</h1><h3>THE COASTAL BEGINNING</h3>
+<p>You are starting a new life in a Tamil Nadu fishing village. Gather driftwood and stone, build a shelter, meet the villagers, grow food and make the harbour thrive.</p>
+<p><b>How to play:</b> Use WASD or arrow keys, or the on-screen direction pad. Walk close to villagers, resources, farm plots and the harbour, then press ACTION.</p>
+<p class="muted">Browser test build · Offline single-player · Progress saves in this browser.</p>
+<button id="start" class="primary">START YOUR NEW LIFE</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=0,H=0,dpr=1,last=0,toastTimer=0;
+const state={x:0,y:0,wood:0,stone:0,fish:0,food:0,seeds:2,hunger:100,health:100,
+ shelter:false,net:false,crop:0,cropTime:0,score:0,trade:0,mission:0,day:0,meenaSeed:true};
+const places=[
+ {id:'meena',x:-125,y:40,name:'Meena',kind:'npc',color:'#b94e46',talk:'Meena: Welcome! Take care of this village. I have given you two seeds.'},
+ {id:'arumugam',x:175,y:-80,name:'Arumugam',kind:'npc',color:'#376a9b',talk:'Arumugam: The sea is generous. Craft a net and bring fish to market.'},
+ {id:'kavitha',x:220,y:170,name:'Kavitha',kind:'npc',color:'#995b91',talk:'Kavitha: Plant a seed in the field. Harvest food when it is ready.'},
+ {id:'wood1',x:-230,y:-60,name:'Driftwood',kind:'wood',color:'#98633d'},
+ {id:'wood2',x:80,y:120,name:'Driftwood',kind:'wood',color:'#98633d'},
+ {id:'wood3',x:285,y:-5,name:'Driftwood',kind:'wood',color:'#98633d'},
+ {id:'stone1',x:-280,y:130,name:'Stone',kind:'stone',color:'#777e7b'},
+ {id:'stone2',x:-50,y:-175,name:'Stone',kind:'stone',color:'#777e7b'},
+ {id:'stone3',x:315,y:110,name:'Stone',kind:'stone',color:'#777e7b'},
+ {id:'farm',x:25,y:205,name:'Farm plot',kind:'farm',color:'#76502d'},
+ {id:'fish',x:-40,y:-290,name:'Harbour',kind:'fish',color:'#e4b45c'},
+ {id:'market',x:105,y:-195,name:'Fish market',kind:'market',color:'#b4773f'},
+ {id:'well',x:-185,y:195,name:'Village well',kind:'well',color:'#7da6a0'}
+];
+const keys=new Set(),touch=new Set();
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+function say(t){$('toast').textContent=t;$('toast').style.display='block';toastTimer=3.2}
+function save(){localStorage.setItem('coastal_village_save',JSON.stringify(state));say('Village progress saved on this device.')}
+function load(){try{const d=JSON.parse(localStorage.getItem('coastal_village_save'));if(d)Object.assign(state,d)}catch(e){}}
+function reset(){localStorage.removeItem('coastal_village_save');location.reload()}
+load();
+function worldToScreen(x,y){const scale=Math.min(W/780,H/600,1.35);return [W/2+(x-state.x)*scale,H/2+(y-state.y)*scale,scale]}
+function ellipse(x,y,rx,ry,color){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill()}
+function drawHouse(x,y,s=1){const [sx,sy,k]=worldToScreen(x,y);ctx.save();ctx.translate(sx,sy);ctx.scale(k*s,k*s);
+ctx.fillStyle='#d2b58a';ctx.fillRect(-28,-22,56,42);ctx.fillStyle='#934b2c';ctx.beginPath();ctx.moveTo(-36,-22);ctx.lineTo(0,-52);ctx.lineTo(36,-22);ctx.closePath();ctx.fill();
+ctx.fillStyle='#4d3023';ctx.fillRect(-6,-4,13,24);ctx.fillStyle='#78a5a0';ctx.fillRect(-23,-13,10,10);ctx.fillRect(13,-13,10,10);ctx.restore()}
+function drawTree(x,y){const [sx,sy,k]=worldToScreen(x,y);ctx.save();ctx.translate(sx,sy);ctx.scale(k,k);ctx.fillStyle='#76502f';ctx.fillRect(-4,-12,8,42);for(let i=0;i<7;i++){ctx.save();ctx.rotate(i*Math.PI/3.5);ctx.fillStyle=i%2?'#286d45':'#3d8a4f';ctx.beginPath();ctx.ellipse(0,-31,8,28,0,0,Math.PI*2);ctx.fill();ctx.restore()}ellipse(0,-32,7,7,'#5e8a36');ctx.restore()}
+function drawNPC(p){const [x,y,k]=worldToScreen(p.x,p.y);ctx.save();ctx.translate(x,y);ctx.scale(k,k);ellipse(0,11,13,5,'#0003');ctx.fillStyle=p.color;ctx.beginPath();ctx.roundRect(-9,-19,18,29,7);ctx.fill();ellipse(0,-25,9,9,'#a86e4c');ctx.fillStyle='#3c2921';ctx.beginPath();ctx.arc(0,-28,9,Math.PI,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillText(p.name,0,-42);ctx.restore()}
+function draw(){ctx.clearRect(0,0,W,H);
+ // sky/sea horizon and sandy world ground
+ const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#76b8c1');grad.addColorStop(.42,'#a5d2c7');grad.addColorStop(.43,'#e3c995');grad.addColorStop(1,'#c5a873');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+ // ocean line
+ ctx.fillStyle='#318da0';ctx.fillRect(0,0,W,H*.23);ctx.fillStyle='#8bc6c2';for(let i=0;i<12;i++){ctx.fillRect((i*137+state.day*4)%W, H*.19+(i%3)*8,70,2)}
+ // world ground decorations and paths
+ const [cx,cy,k]=worldToScreen(0,0);
+ ctx.fillStyle='#a98a5c';ctx.fillRect(cx-4*k,cy-250*k,8*k,510*k);
+ for(let x=-390;x<=390;x+=65)for(let y=-300;y<=300;y+=80){drawTree(x,y)}
+ drawHouse(-170,10,1);drawHouse(160,5,.9);drawHouse(-190,170,.8);drawHouse(185,175,.8);drawHouse(0,-130,.85);
+ // farm
+ {const [x,y,s]=worldToScreen(25,205);ctx.fillStyle='#72502e';ctx.fillRect(x-50*s,y-28*s,100*s,56*s);for(let i=0;i<4;i++){ctx.fillStyle='#9b7845';ctx.fillRect(x-43*s,y-21*s+i*14*s,86*s,3*s)}if(state.crop){ctx.fillStyle=state.crop===2?'#82aa3c':'#547b35';for(let i=0;i<(state.crop===2?5:2);i++)ellipse(x-20*s+i*10*s,y+5*s,3*s,10*s,state.crop===2?'#82aa3c':'#547b35')}}
+ // harbour jetty, boat and market
+ {const [x,y,s]=worldToScreen(-40,-290);ctx.fillStyle='#7a4b2b';ctx.fillRect(x-18*s,y,36*s,110*s);ctx.fillStyle='#9c6032';ctx.fillRect(x-30*s,y+5*s,60*s,12*s);ctx.fillStyle='#7b3823';ctx.beginPath();ctx.moveTo(x+45*s,y+55*s);ctx.lineTo(x+100*s,y+55*s);ctx.lineTo(x+88*s,y+75*s);ctx.lineTo(x+55*s,y+75*s);ctx.fill()}
+ {const [x,y,s]=worldToScreen(105,-195);ctx.fillStyle='#6b452b';ctx.fillRect(x-30*s,y-20*s,60*s,38*s);ctx.fillStyle='#b16a38';ctx.beginPath();ctx.moveTo(x-36*s,y-20*s);ctx.lineTo(x,y-45*s);ctx.lineTo(x+36*s,y-20*s);ctx.fill()}
+ // interactables
+ for(const p of places){if(p.kind==='npc'){drawNPC(p);continue}const [x,y,s]=worldToScreen(p.x,p.y);ellipse(x,y,13*s,7*s,'#0003');ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(x,y,10*s,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff8e8';ctx.font=`${11*s}px system-ui`;ctx.textAlign='center';ctx.fillText(p.name,x,y-15*s)}
+ // player
+ {const [x,y,s]=worldToScreen(state.x,state.y);ellipse(x,y+13*s,13*s,6*s,'#0004');ctx.fillStyle='#245b72';ctx.beginPath();ctx.roundRect(x-10*s,y-13*s,20*s,28*s,7*s);ctx.fill();ellipse(x,y-20*s,9*s,9*s,'#a96e4d');ctx.fillStyle='#30251e';ctx.beginPath();ctx.arc(x,y-23*s,9*s,Math.PI,Math.PI*2);ctx.fill()}
+ // minimap
+ ctx.fillStyle='#12383ad9';ctx.beginPath();ctx.roundRect(W-112,14,98,98,12);ctx.fill();ctx.fillStyle='#e3c98d';ctx.fillRect(W-103,23,80,80);ctx.fillStyle='#318da0';ctx.fillRect(W-103,23,80,18);ctx.fillStyle='#24617b';ctx.beginPath();ctx.arc(W-63+state.x*.07,64+state.y*.07,4,0,Math.PI*2);ctx.fill();
+}
+function closest(){let best=null,dist=58;for(const p of places){const d=Math.hypot(p.x-state.x,p.y-state.y);if(d<dist){best=p;dist=d}}return best}
+function action(){const p=closest();if(!p){say('Explore the village. Move close to a person or place to interact.');return}
+switch(p.kind){
+case'npc':say(p.talk);if(p.id==='meena'&&state.meenaSeed){state.seeds=2;state.meenaSeed=false;say('Meena gave you two seeds. Visit the farm plot.')}break;
+case'wood':state.wood+=3;places.splice(places.indexOf(p),1);say('Collected 3 driftwood.');break;
+case'stone':state.stone+=2;places.splice(places.indexOf(p),1);say('Collected 2 stones.');break;
+case'farm':if(state.crop===0){if(!state.seeds){say('You need a seed. Talk to Meena.')}else{state.seeds--;state.crop=1;state.cropTime=0;say('Seed planted. It will grow in about 18 seconds.')}}else if(state.crop===1)say('Your crop is growing. Come back shortly.');else{state.crop=0;state.food+=3;state.score+=8;say('Harvested 3 food!')}break;
+case'fish':if(!state.net){if(state.wood<3)say('You need 3 wood to craft a fishing net.');else{state.wood-=3;state.net=true;say('Fishing net crafted. Press ACTION again to cast.')}}else if(Math.random()<.8){state.fish++;state.score+=2;say('Great catch! One fish added.')}else say('The fish escaped. Try again.');break;
+case'market':if(state.fish){state.fish--;state.wood+=2;state.trade++;state.score+=5;say('Traded one fish for two wood.')}else say('Bring fish here to trade.');break;
+case'well':state.hunger=Math.min(100,state.hunger+8);state.health=Math.min(100,state.health+4);say('Rested at the village well.');break}
+updateMission();refresh()}
+function build(){if(state.shelter){say('Your starter shelter is already built.');return}if(state.wood<6||state.stone<4){say('You need 6 wood and 4 stone to build.');return}state.wood-=6;state.stone-=4;state.shelter=true;state.score+=10;say('Your first coastal shelter is ready!');updateMission();refresh()}
+function updateMission(){const m=[
+['Gather 6 wood and 4 stone',state.wood>=6&&state.stone>=4],
+['Build your first shelter',state.shelter],
+['Catch 3 fish',state.fish>=3],
+['Plant and harvest your first crop',state.food>=3],
+['Trade 5 fish at the market',state.trade>=5],
+['Become the village leader',state.score>=100]
+];let i=0;while(i<m.length&&m[i][1])i++;state.mission=i;$('mission').textContent=i===m.length?'🏆 VILLAGE RESTORED · You are the village leader!':`MISSION ${i+1}/${m.length} · ${m[i][0]}`;}
+function refresh(){$('statline').textContent=`❤️ ${Math.round(state.health)}  🍗 ${Math.round(state.hunger)}  🌅 Day ${Math.floor(state.day)+1}`;$('inventory').textContent=`🪵 ${state.wood}  🪨 ${state.stone}  🐟 ${state.fish}  🌾 ${state.food}  🌱 ${state.seeds}  ⭐ ${state.score}`;updateMission()}
+function update(dt){let dx=0,dy=0;if(keys.has('w')||keys.has('arrowup')||touch.has('up'))dy-=1;if(keys.has('s')||keys.has('arrowdown')||touch.has('down'))dy+=1;if(keys.has('a')||keys.has('arrowleft')||touch.has('left'))dx-=1;if(keys.has('d')||keys.has('arrowright')||touch.has('right'))dx+=1;let len=Math.hypot(dx,dy)||1;state.x+=dx/len*145*dt;state.y+=dy/len*145*dt;state.x=Math.max(-370,Math.min(370,state.x));state.y=Math.max(-330,Math.min(320,state.y));state.day+=dt/180;state.hunger=Math.max(0,state.hunger-dt*.35);if(state.food>0&&state.hunger<55){state.food--;state.hunger=Math.min(100,state.hunger+18)}if(state.hunger<=0)state.health=Math.max(0,state.health-dt*.4);if(state.crop===1){state.cropTime+=dt;if(state.cropTime>=18){state.crop=2;say('Your crop is ready to harvest!')}}}
+function loop(t){const dt=Math.min((t-last)/1000||0,.05);last=t;update(dt);draw();if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').style.display='none'}requestAnimationFrame(loop)}
+addEventListener('keydown',e=>{keys.add(e.key.toLowerCase());if(e.key.toLowerCase()==='e')action();if(e.key.toLowerCase()==='b')build();if(e.key==='F5'){e.preventDefault();save()}});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+document.querySelectorAll('[data-move]').forEach(b=>{const k=b.dataset.move;b.addEventListener('pointerdown',e=>{e.preventDefault();touch.add(k);b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>touch.delete(k)))});
+$('act').onclick=action;$('build').onclick=build;$('save').onclick=save;$('reset').onclick=reset;$('start').onclick=()=>$('intro').style.display='none';
+refresh();requestAnimationFrame(loop);
+if('serviceWorker' in navigator) addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+})();
+</script></body></html>
